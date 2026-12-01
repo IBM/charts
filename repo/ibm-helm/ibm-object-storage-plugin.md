@@ -21,6 +21,7 @@ The following table details orchestration platforms suitable for deployment of t
 |Red Hat OpenShift|4.20|x86|
 |Red Hat OpenShift|4.21|x86|
 |Red Hat OpenShift|4.22|x86|
+|Red Hat OpenShift|5.0|x86|
 
 ## Introduction
 [IBM Cloud Object Storage](https://cloud.ibm.com/docs/services/cloud-object-storage?topic=cloud-object-storage-about-ibm-cloud-object-storage#about-ibm-cloud-object-storage) is persistent, highly available storage that you can mount to apps that run in a Kubernetes cluster by using the IBM Cloud Object Storage plug-in. The plug-in is a Kubernetes Flex-Volume plug-in that connects Cloud Object Storage buckets to pods in your cluster. Information that is stored with IBM Cloud Object Storage is encrypted in transit and at rest, dispersed across multiple geographic locations, and accessed over HTTP by using a REST API.
