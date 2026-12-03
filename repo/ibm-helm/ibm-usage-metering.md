@@ -34,6 +34,7 @@ For migration from OLM-based deployment, see [helm-migration/README.md](../helm-
 | `global.operatorNamespace` | Namespace where the operator is installed | `""` |
 | `global.instanceNamespace` | Namespace where the IBM Usage Metering instance is created | `""` |
 | `global.tetheredNamespaces` | Comma-separated list of additional namespaces to watch (used when `watchNamespace` is not set) | `""` |
+| `global.enforceLeastPrivilege` | When true, removes the `events` RBAC rule from the operator Role and disables Kubernetes Event emission | `false` |
 | `ibmUsageMetering.spec` | Custom IBM Usage Metering resource specification | `{}` |
 | `ibmUsageMetering.imageRegistryNamespaceOperator` | Operator image registry namespace | `cpopen` |
 | `ibmUsageMetering.imageRegistryNamespaceOperand` | Operand image registry namespace | `cpopen/cpfs` |
@@ -49,17 +50,19 @@ For migration from OLM-based deployment, see [helm-migration/README.md](../helm-
 | `ibmUsageMetering.operator.podLabels` | Extra labels added to the operator pod. Existing selector labels cannot be overridden | `{}` |
 | `ibmUsageMetering.operator.nodeSelector` | Node selector for the operator pod | `{}` |
 | `ibmUsageMetering.operator.affinity` | Affinity rules for the operator pod | `{}` |
+| `ibmUsageMetering.operator.tolerations` | Tolerations for the operator pod. Combine with `nodeSelector` or `affinity` to place the pod on tainted nodes | `[]` |
 | `ibmUsageMetering.operand.serviceAccount.name` | Override the operand pod service account name. Use with `createRBAC: false` for pre-created service accounts | `ibm-usage-metering-instance` |
 | `ibmUsageMetering.operand.podAnnotations` | Extra annotations added to the operand pod. Existing IBM product annotations cannot be overridden | `{}` |
 | `ibmUsageMetering.operand.podLabels` | Extra labels added to the operand pod. Existing selector labels cannot be overridden | `{}` |
 | `ibmUsageMetering.operand.nodeSelector` | Node selector for the operand pod | `{}` |
 | `ibmUsageMetering.operand.affinity` | Affinity rules for the operand pod | `{}` |
+| `ibmUsageMetering.operand.tolerations` | Tolerations for the operand pod. Combine with `nodeSelector` or `affinity` to place the pod on tainted nodes | `[]` |
 
 ## Generated resources
 
 ### `ibm-licensing-external-config` ConfigMap
 
-During installation, the chart creates a ConfigMap named `ibm-licensing-external-config` in the instance namespace. It contains a single key:
+When `ibmUsageMetering.executionMode` is set to `processor_capacity_enabled`, the chart creates a ConfigMap named `ibm-licensing-external-config` in the instance namespace. In any other execution mode (for example `standard`), the ConfigMap is not created. It contains a single key:
 
 | Key | Description |
 |-----|-------------|
