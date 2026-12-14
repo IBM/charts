@@ -30,7 +30,7 @@ oc create secret docker-registry ibm-entitlement-key --docker-username=cp --dock
 
 3. Database - DevOps Deploy requires a database.  The database may be running in your cluster or on hardware that resides outside of your cluster.  This database  must be configured as described in [Installing the server database](https://www.ibm.com/docs/en/devops-deploy/8.1.0?topic=installing-server-database) before installing the containerized DevOps Deploy server.  The values used to connect to the database are required when installing the DevOps Deploy server.
 
-> **NOTE:** You have the option of automatically installing MySQL V8.0 during deployment of the DevOps Deploy server.  This can be done by specifying the "database.createDatabase: true" in the values.yaml settings used during deployment.  If this setting is specified, then a database will be created using the database name and database username specified in your settings.  The database password will be obtained from the Kubernetes secret object that is used during deployment of the DevOps Deploy server.
+> **NOTE:** You have the option of automatically installing MySQL V8.4 during deployment of the DevOps Deploy server.  This can be done by specifying the "database.createDatabase: true" in the values.yaml settings used during deployment.  If this setting is specified, then a database will be created using the database name and database username specified in your settings.  The database password will be obtained from the Kubernetes secret object that is used during deployment of the DevOps Deploy server.
 
 4. Secret - A Kubernetes Secret object must be created to store the initial DevOps Deploy server administrator password, the password used to access the database mentioned above, and the password for all keystores used by the DevOps Deploy server.  The name of the secret you create must be specified in the property 'secret.name' in your values.yaml.
 
@@ -353,7 +353,7 @@ The Helm chart has the following values.
 |          | fetchDriver | Boolean specifying whether to fetch JDBC driver from well-known location.  Suppported for db2, mysql, oracle, and sqlserver. This setting will be ignored if extLibVolume.configMapName is specified. | Default value true |
 |          | driverVersion | Version of JDBC driver to fetch from well-known location.  This value is optional.  If not specified, the latest jdbc driver for the database type will be fetched. | |
 |          | driverUrl | Explicit URL used to download the JDBC driver jar. If specified, this overrides the default Maven URL construction and removes the need for an extLibVolume.configMapName script. | |
-|          | createDatabase | Automatically create a MySQL 8.0 Database | Default is false |
+|          | createDatabase | Automatically create a MySQL 8.4 Database | Default is false |
 |          | dbVolume.storageClassName | If createDatasbase equals "true", specifies the name of the storageclass to use. | |
 |          | dbVolume.size | If createDatasbase equals "true", specifies the size of the persistent volume used by the database. | |
 | secureConnections  | required | Specify whether DevOps Deploy server connections are required to be secure | Default value is "true" |
