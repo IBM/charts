@@ -22,8 +22,7 @@ stored on the PVC and survives pod restarts and upgrades.
 of `dm*` command-line utilities that proxy CDC engine commands into the running pod using
 `kubectl exec`. Extract the tarball on Linux or macOS to use them.
 
-**Full documentation** is included in the `docs/` folder inside the chart tarball and in
-the [IBM CDC Knowledge Center](https://www.ibm.com/docs/en/idr/12.0.0).
+**Full documentation** is in the [IBM CDC Knowledge Center](https://www.ibm.com/docs/en/idr/12.0.0).
 
 **System requirements and supported platform versions:**
 [IBM Data Replication System Requirements](https://www.ibm.com/support/pages/node/608111)
