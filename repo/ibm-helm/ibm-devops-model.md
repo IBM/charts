@@ -63,13 +63,13 @@ Fetch chart for install:
 
 ```bash
 helm repo add ibm-helm https://raw.githubusercontent.com/IBM/charts/master/repo/ibm-helm --force-update
-helm pull --untar ibm-helm/ibm-devops-model --version 5.2.3+20261204
+helm pull --untar ibm-helm/ibm-devops-model --version 5.2.4
 ```
 
 
 ```bash
 #Pull ibm helm charts
-CHART_VERSION=5.2.3+20261204
+CHART_VERSION=5.2.4
 helm repo add ibm-helm https://raw.githubusercontent.com/IBM/charts/master/repo/ibm-helm --force-update
 helm pull --untar ibm-helm/ibm-devops-model --version ${CHART_VERSION}
 #
@@ -195,6 +195,8 @@ Note: This will hang if the namespace contains workload which has not terminated
 | `global.k5.autoscaling.enabled`            | Enable/disable Horizontal Pod Autoscaling (if disabled 1 pod per service is created)        | `true`   |
 | `global.k5.network.routing.routes.enabled` | Enable/disable creation of Routes                                                           | `true`   |
 | `global.k5.runtime.enabled`                | Enable/disable default runtime components                                                   | `true`   |
+| `global.k5.licensing.userBased`            | Enable named-user licensing. When false, metrics-based resource-unit licensing is used      | `false`  |
+| `global.k5.licensing.tokenBased`           | Use a token license and size the checked-out seats from automation-credit usage           | `false`  |
 | `database.enabled`                         | Enable/disable default runtime components                                                   | `true`   |
 | `rbac.create`                              | Enable/disable creation of needed ServiceAccounts, RoleBindings and Roles                   | `true`   |
 | `runtime.aggregateRoles.create`            | Enable/disable creation of aggregation roles (needed for runtime)                           | `true`   |
@@ -276,13 +278,13 @@ Fetch chart for install:
 
 ```bash
 helm repo add ibm-helm https://raw.githubusercontent.com/IBM/charts/master/repo/ibm-helm --force-update
-helm pull --untar ibm-helm/ibm-devops-model --version 5.2.3+20261204
+helm pull --untar ibm-helm/ibm-devops-model --version 5.2.4
 ```
 
 
 ```bash
 #Pull ibm helm charts
-CHART_VERSION=5.2.3+20261204
+CHART_VERSION=5.2.4
 helm repo add ibm-helm https://raw.githubusercontent.com/IBM/charts/master/repo/ibm-helm --force-update
 helm pull --untar ibm-helm/ibm-devops-model --version ${CHART_VERSION}
 #
@@ -420,6 +422,8 @@ Note: This will hang if the namespace contains workload which has not terminated
 | `global.k5.identity.password`                               | Keycloak Admin password                                                                                                            | OPTIONAL |
 | `global.k5.autoscaling.enabled`                             | Enable/disable Horizontal Pod Autoscaling (if disabled 1 pod per service is created)                                               | `false`  |
 | `global.k5.runtime.enabled`                                 | Enable/disable default runtime components                                                                                          | `false`  |
+| `global.k5.licensing.userBased`                             | Enable named-user licensing. When false, metrics-based resource-unit licensing is used                                              | `false`  |
+| `global.k5.licensing.tokenBased`                            | Use a token license and size the checked-out seats from automation-credit usage                                                   | `false`  |
 | `global.k5.featureFlags.designAssistantChatbotFeatureFlag`  | Enable/disable Design Assistant feature, if enabled the following configuration is needed, see AI Credentials for Design Assistant | `false`  |
 | `global.k5.featureFlags.enableHeritageStacks`               | Enable/disable Managed Stacks (Deprecated), for this feature global.k5.runtime.enabled is needed                                   | `false`  |
 | `database.enabled`                                          | Enable/disable installation of included database (if false an own mongoDB must be provided)                                        | `false`  |
