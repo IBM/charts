@@ -114,7 +114,7 @@ kubectl get secret <release_name>-ibm-galera-mariadb-dev  -o jsonpath='{.data.my
 
 ### Custom my.cnf configuration
 
-A Kubernetes [ConfigMap](https://kubernetes.io/docs/user-guide/configmap/) can be created and use that supplies MariaDB configuration
+A Kubernetes [ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) can be created and use that supplies MariaDB configuration
 that would normally go in a `my.cnf` file. If you wnat to inject configuration, you will need to create a ConfigMap containing data for
 `my_extra.cnf`.
 
