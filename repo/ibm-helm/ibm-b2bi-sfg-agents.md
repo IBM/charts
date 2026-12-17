@@ -1,4 +1,4 @@
-# IBM Sterling B2B Integrator and File Gateway Agents 1.0.0.0
+# IBM Sterling B2B Integrator and File Gateway Agents 1.0.0.1
 
 Deploys the IBM Sterling B2B Integrator and File Gateway Agents (multi-agent host) and its co-located
 `b2bi-mcp-server` tool server as a single Helm release, per
@@ -63,6 +63,7 @@ see [Prerequisites](#prerequisites), or pods will hang instead of becoming Ready
 ```console
 kubectl create namespace your-namespace
 kubectl label namespace your-namespace istio-injection=enabled
+kubectl create secret generic b2bi-api-ca --namespace your-namespace --from-file=ca.crt=./b2bi-ca.pem
 
 helm install my-agents ./ibm-b2bi-sfg-agents \
   --namespace your-namespace \
@@ -71,9 +72,13 @@ helm install my-agents ./ibm-b2bi-sfg-agents \
   --set agents.hub.registryUrl=https://agent-hub:8443/v1/registry/agents \
   --set agents.modelGateway.url=https://gateway-ibm-agenthub-gateway:8002/v1 \
   --set mcpServer.b2bi.baseUrl=https://your-b2bi-host:9080 \
+  --set mcpServer.b2bi.tls.caSecretName=b2bi-api-ca \
   --set mcpServer.b2bi.username=admin \
   --set mcpServer.b2bi.password=changeme
 ```
+
+`b2bi-api-ca` holds the PEM file of the CA that signed the B2BI server's certificate. The chart requires it for an
+`https://` `mcpServer.b2bi.baseUrl` — see [B2BI server TLS](#b2bi-server-tls-private-ca).
 
 The examples above set `agents.modelGateway.url` since `agents.modelGateway.mode`
 defaults to `hub` — see [Model gateway](#model-gateway) for the gateway's
@@ -88,6 +93,13 @@ endpoints respond.
 |---|---|---|
 | `agents.preferDataUserPrompt` | `false` | Query source for `POST /message:send` — `true` prefers `message.parts[].data.user_prompt`, `false` prefers `message.parts[].text` (the orchestrator's execution plan). Toggle to test both payload shapes with AgentHub until their text-part handling is fixed. Sets the `PREFER_DATA_USER_PROMPT` container env var. |
 | `agents.mcpDiscoverMaxRetries` | `3` | Max attempts for the initial MCP tools/list discovery handshake at startup. Increase if MCP server pods are slow to become Ready behind their Service. Sets the `MCP_DISCOVER_MAX_RETRIES` container env var. |
+| `agents.logLevel`, `mcpServer.logLevel` | `INFO` | `DEBUG`, `INFO`, `WARNING` (`WARN`), `ERROR` or `CRITICAL` (`FATAL`), upper or lower case. Sets `LOG_LEVEL` / `MCP_LOG_LEVEL`. |
+| `agents.logFormat`, `mcpServer.logFormat` | `json` | `json` (one JSON object per line with `time`, `level`, `logger`, `message`, `trace_id`) or `text`. Sets `LOG_FORMAT` / `MCP_LOG_FORMAT`. |
+| `agents.logLevelOverrides`, `mcpServer.logLevelOverrides` | `{}` | Per-logger levels, e.g. `{httpx: DEBUG}`. `httpx`, `httpcore`, `litellm`, `asyncio`, `opentelemetry` and `presidio` stay at `WARNING` unless listed here. Sets `LOG_LEVEL_OVERRIDES` / `MCP_LOG_LEVEL_OVERRIDES`. |
+| `agents.logAccess`, `mcpServer.logAccess` | `true` | Emit HTTP access log lines (still subject to the log level). Sets `LOG_ACCESS` / `MCP_LOG_ACCESS`. |
+| `agents.logHealthProbes`, `mcpServer.logHealthProbes` | `false` | Keep `/health` and `/metrics` requests in the access log. Sets `LOG_HEALTH_PROBES` / `MCP_LOG_HEALTH_PROBES`. |
+| `mcpServer.otelExporterOtlpEndpoint` | `""` | OTLP endpoint for MCP server spans. Empty uses `agents.otelExporterOtlpEndpoint`. MCP spans join the agent's trace (same trace id in both logs). |
+| `mcpServer.otelServiceName` | `b2bi-mcp-server` | `service.name` of MCP server spans. |
 
 ## Agents
 
@@ -127,6 +139,8 @@ A02/A05) except as an explicit, documented quick-start convenience:
 | Value | Purpose | Preferred |
 |---|---|---|
 | `mcpServer.b2bi.existingSecretName` | B2BI credentials (`B2BI_USERNAME`/`B2BI_PASSWORD` or `B2BI_API_TOKEN`) for a user with the `APIUser` permission — see [Prerequisites](#prerequisites) | Pre-create the Secret and reference it here |
+| `mcpServer.b2bi.tls.caSecretName` | PEM file of the CA that signed the B2BI/SFG API's certificate (key set by `mcpServer.b2bi.tls.caSecretKey`, default `ca.crt`) — see [B2BI server TLS](#b2bi-server-tls-private-ca) | Pre-create the Secret and reference it here |
+| `mcpServer.oauth.tls.caSecretName`, `agents.mcpOAuth.tls.caSecretName` | PEM file of the CA that signed identity-service's certificate (key set by the matching `caSecretKey`, default `ca.crt`). One is for the MCP server's key fetch, one for the agent's token request — see [Identity-service TLS](#identity-service-tls-private-ca) | Pre-create the Secret and reference it here |
 | `mcpServer.logExtraction.downloadApiSecretName` | Shared HMAC secret (key `DOWNLOAD_API_SECRET`, fixed) for signing `download_logs` links — see [Download links](#download-links--downloadapisecretname-downloadexternalbaseurl) | Always pre-create — must match B2BI/SFG's own `download.api.secret` byte-for-byte |
 | `agents.nativeTls.existingSecretName` | mTLS `agent.crt`/`agent.key`/`hub-ca.crt` (native TLS mode) | Always pre-create — this chart never generates certs |
 | `agents.apiKeyExistingSecretName` | `API_KEY` (when `authMode=api_key`) | Always pre-create |
@@ -271,6 +285,47 @@ directly to that entry's YAML instead; the `_env`-suffixed keys name
 container env vars this chart doesn't set for you in that case — add them
 via `agents.extraEnv` with your own `secretKeyRef`.
 
+#### Identity-service TLS (private CA)
+
+The chart talks to identity-service in two places. Each has its own `tls` block with the same four settings and the
+same rules as [B2BI server TLS](#b2bi-server-tls-private-ca):
+
+| Who calls identity-service | Values block | What the chart sets | CA file is mounted at |
+|---|---|---|---|
+| MCP server (fetches signing keys) | `mcpServer.oauth.tls` | env `OAUTH_REJECT_UNAUTHORIZED`, `OAUTH_CA_CERT_PATH`, `OAUTH_CHECK_HOSTNAME` | `/app/identity/certs/ca.crt` (MCP server pod) |
+| Agent (asks for a token) | `agents.mcpOAuth.tls` | keys `reject_unauthorized`, `ca_cert_path`, `check_hostname` in the generated `mcp_servers.yaml` | `/app/identity/certs/ca.crt` (agent pod) |
+
+| Value (in either block) | Default | What it does |
+|---|---|---|
+| `tls.rejectUnauthorized` | `true` | Check identity-service's certificate. Keep `true`. `false` turns all checking off; the CA is ignored and `caSecretName` is not needed. |
+| `tls.caSecretName` | `""` | Existing Secret that holds the CA's PEM file (for a self-signed certificate, the certificate itself). Required when `rejectUnauthorized` is `true` and the URL starts with `https://`; the chart stops with a message if it is missing. Trusted in addition to the system CAs. |
+| `tls.caSecretKey` | `ca.crt` | Key in the Secret that holds the PEM. Empty means `ca.crt`. |
+| `tls.checkHostname` | `true` | Keep `true`. `false` still checks the certificate but not its host name. |
+
+```bash
+kubectl create secret generic identity-service-ca --from-file=ca.crt=./identity-ca.pem
+
+helm upgrade --install <release> <chart> ... \
+  --set mcpServer.oauth.tls.caSecretName=identity-service-ca \
+  --set agents.mcpOAuth.tls.caSecretName=identity-service-ca
+```
+
+- **Upgrade warning: checking is now on by default.** Before, the chart never checked identity-service's certificate.
+  With `mcpServer.authMode=oauth2` and an `https://` identity-service, the chart now stops with a message until you
+  set `caSecretName` (preferred), or set `rejectUnauthorized: false` to keep the old behavior (not recommended).
+  `authMode: none` and `http://` identity-services are not affected.
+- The certificate must be issued for the host in `agents.mcpOAuth.tokenUrl` / `mcpServer.oauth.issuer` (or `jwksUri`).
+  A CA file cannot fix a wrong host name, so use a host name from the certificate, not an IP address.
+- The MCP server block only applies when `mcpServer.authMode=oauth2`. The agent block configures the auto-wired entry
+  (`agents.mcpServers` empty). Its Secret is mounted whenever `caSecretName` is set, so a hand-written entry can use
+  it: `oauth: { reject_unauthorized: true, ca_cert_path: /app/identity/certs/ca.crt }`.
+- A missing Secret, or one without the `caSecretKey` key, leaves the pod in `ContainerCreating`. A file that is not
+  valid PEM stops the MCP server at startup, and the agent reports it on its first token request.
+- The CA is read once. Restart the Deployments after replacing the Secret.
+- On the agent, a failed certificate check is logged as `OAUTH_TLS_ERROR`. On the MCP server the caller gets
+  `401 invalid_token` and the reason is in the `OAUTH_REJECTED` log line.
+- Needs images that support these settings. Older images ignore them.
+
 #### Network policy for identity-service
 
 Neither of the identity-service endpoints above is covered by this chart's
@@ -302,12 +357,55 @@ the same way the [Prerequisites](#prerequisites) section describes for
 B2BI/SFG. This chart has no way to manage that policy since it lives outside
 its own resources.
 
+### B2BI server TLS (private CA)
+
+The MCP server checks the B2BI/SFG API's HTTPS certificate (`mcpServer.b2bi.tls.rejectUnauthorized: true`, the
+default). When `mcpServer.b2bi.baseUrl` starts with `https://`, the chart needs the CA that signed that certificate (for
+a self-signed certificate, the certificate itself), so `mcpServer.b2bi.tls.caSecretName` is required and the chart stops
+with a message if it is missing. Give the server the CA instead of turning the check off:
+
+```bash
+kubectl create secret generic b2bi-api-ca --from-file=ca.crt=./b2bi-ca.pem
+
+helm upgrade --install <release> <chart> ... \
+  --set mcpServer.b2bi.baseUrl=https://<host-in-the-certificate>:<https-port> \
+  --set mcpServer.b2bi.tls.caSecretName=b2bi-api-ca
+```
+
+| Value | Env var | Default | What it does |
+|---|---|---|---|
+| `mcpServer.b2bi.tls.caSecretName` | `B2BI_CA_CERT_PATH` | `""` | Existing Secret that holds the CA's PEM file. Required when `rejectUnauthorized` is `true` and `baseUrl` starts with `https://`; the chart stops with a message if it is missing. Mounted read-only at `/app/b2bi/certs/ca.crt` and trusted in addition to the system CAs. |
+| `mcpServer.b2bi.tls.caSecretKey` | — | `ca.crt` | Key in the Secret that holds the PEM. Empty means `ca.crt`. |
+| `mcpServer.b2bi.tls.checkHostname` | `B2BI_CHECK_HOSTNAME` | `true` | Keep `true`. `false` still checks the certificate but not its host name. |
+| `mcpServer.b2bi.tls.rejectUnauthorized` | `B2BI_REJECT_UNAUTHORIZED` | `true` | Keep `true`. `false` turns all checking off; the CA is ignored and `caSecretName` is not needed. |
+
+- The PEM must include the root CA (for a self-signed certificate, the certificate itself). A file with only an
+  intermediate CA fails the check.
+- The certificate must be issued for the host in `mcpServer.b2bi.baseUrl`. A CA file cannot fix a wrong host name.
+  A self-signed certificate often lists the host name but not the IP address, so use the host name in the URL
+  (check with `openssl s_client -connect <host>:<port> </dev/null | openssl x509 -noout -ext subjectAltName`).
+  `checkHostname: false` is the fallback when the certificate cannot be changed.
+- A missing Secret, or one without the `caSecretKey` key, leaves the MCP server pod in `ContainerCreating`. A file
+  that is not valid PEM is reported by the first B2BI tool call, with an error naming `B2BI_CA_CERT_PATH`.
+- The CA is read once, on the first B2BI call. Restart the MCP server Deployment after replacing the Secret.
+- A failed certificate check reaches callers as `UPSTREAM_TIMEOUT`. The cause is in the MCP server log as
+  `B2BI_TLS_ERROR`.
+- Needs an MCP server image that supports `B2BI_CA_CERT_PATH` and `B2BI_CHECK_HOSTNAME`. Older images ignore them and
+  keep failing the check.
+- With `networkPolicy.enabled`, the egress rule that reaches B2BI (see `networkPolicy.extraEgress`) must allow the
+  HTTPS port as well.
+- **Upgrading from 1.0.0.0:** `mcpServer.b2bi.rejectUnauthorized` moved to `mcpServer.b2bi.tls.rejectUnauthorized`.
+  If you left it at the default, there is nothing to do. If you had set it to `false`, the chart no longer reads that
+  key, so certificate checking is on after the upgrade. The install output (`NOTES.txt`) shows a warning. Move the
+  setting (better: use `tls.caSecretName` instead). Remove the old key from a release installed with
+  `--reuse-values` using `--set mcpServer.b2bi.rejectUnauthorized=null`.
+
 ## Log extraction — sharing B2BI's logs volume
 
 The bundled `extract_logs`/`download_logs` MCP tools (and B2BI/SFG's own log
 download API) work against the **same physical logs volume** — B2BI/SFG
 writes its logs there, `b2bi-mcp-server` reads/archives from it
-(`mcpServer.logExtraction.persistence`, mounted at `/app/logs`), and writes
+(`mcpServer.logExtraction.persistence`, mounted at `/app/b2bi/logs`), and writes
 its `_archive` folder (`mcpServer.logExtraction.archiveDirname`) back into
 that same volume so B2BI/SFG's own download API can serve it. This only works
 if both sides are genuinely looking at the same files on disk — this section
@@ -329,8 +427,10 @@ nothing here is a fixed convention.
 A `PersistentVolumeClaim` is a **namespaced** object — a Pod can only mount a
 PVC that exists in its own namespace, so `b2bi-mcp-server` cannot directly
 mount B2BI/SFG's PVC if they're deployed in different namespaces (the common
-case). This chart also always provisions its own dedicated PVC for
-`mcpServer.logExtraction.persistence` (no "use an existing PVC" option).
+case). By default this chart creates its own PVC for
+`mcpServer.logExtraction.persistence` (`<release>-ibm-b2bi-sfg-agents-mcp-server-b2bi-logs`),
+which can be bound to a pre-provisioned PV, or you can mount a PVC you
+created yourself — see [Step 4](#step-4--bind-this-charts-logs-volume-to-it).
 
 What two Pods in different namespaces *can* share is the same **underlying
 storage** — if B2BI/SFG's logs volume is backed by NFS (common for a
@@ -364,9 +464,9 @@ actual log files live one level deeper, under `/ibm/trace/logs/`, which is
 where B2BI/SFG's own log-download API also expects `_archive` to live
 (`b2bAPIs.download.log.archiveDir=/ibm/trace/logs/_archive` in B2BI/SFG's own
 `customer_overrides.properties`). This chart's `b2bi-mcp-server`, however,
-mounts its logs volume directly at `/app/logs` with no extra subdirectory.
+mounts its logs volume directly at `/app/b2bi/logs` with no extra subdirectory.
 
-To make `/app/logs` (this chart) and `/ibm/trace/logs` (B2BI/SFG) refer to
+To make `/app/b2bi/logs` (this chart) and `/ibm/trace/logs` (B2BI/SFG) refer to
 the exact same directory, point the new `PersistentVolume`'s NFS `path` **one
 level deeper** than B2BI/SFG's own PV — at the `logs` subdirectory of its
 export, not the export root:
@@ -388,13 +488,18 @@ apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: b2bi-shared-logs-pv
+  labels:
+    intent: b2bi-shared-logs               # only needed for the selector option in Step 4
 spec:
   capacity:
     storage: 1000Mi            # match (or safely exceed) B2BI/SFG's own logs PVC size
   accessModes:
     - ReadWriteMany
   persistentVolumeReclaimPolicy: Retain   # IMPORTANT — never Delete; this volume holds B2BI/SFG's real log data
-  storageClassName: b2bi-shared-logs       # a name used by nothing else, so the PVC below binds to exactly this PV
+  storageClassName: standard               # your cluster's class, e.g. standard or thin; or "" for none
+  claimRef:                                # reserve this PV for the chart's PVC (see below)
+    namespace: your-namespace
+    name: my-agents-ibm-b2bi-sfg-agents-mcp-server-b2bi-logs
   nfs:
     server: 10.x.x.x                       # from Step 1
     path: /nfs-share/b2bi-logs/logs        # from Step 2 — one level deeper than B2BI/SFG's own PV
@@ -404,23 +509,85 @@ spec:
 kubectl apply -f b2bi-shared-logs-pv.yaml
 ```
 
-`storageClassName` here is a plain label, not a real provisioner — as long
-as no other PV on the cluster uses the same (unusual) class name, the
-`PersistentVolumeClaim` this chart creates in Step 4 will bind to this exact
-PV deterministically (standard Kubernetes static-binding-by-class behavior;
-no provisioner needed since there's only one PV to match).
+On a statically created PV, `storageClassName` only has to match the PVC's
+class. No volume is provisioned for it. While the PV is unbound, any other
+PVC with the same class, access mode and a fitting size can take it, so
+reserve it with `claimRef` (the namespace and name of the PVC that should
+get it: the chart's `<release>-ibm-b2bi-sfg-agents-mcp-server-b2bi-logs`,
+or your own PVC when using `existingClaim`).
 
-### Step 4 — point this chart's own PVC at it
+### Step 4 — bind this chart's logs volume to it
+
+Set **at most one** of these under `mcpServer.logExtraction.persistence`.
+Setting more than one fails `helm install`/`helm template` with an error.
+
+| Option | What the chart does | Use when |
+|---|---|---|
+| `volumeName` | Creates its PVC with `spec.volumeName: <PV>` | You know the exact PV name (most deterministic) |
+| `selector` | Creates its PVC with `spec.selector` (`matchLabels` and/or `matchExpressions`, passed through as-is) | You'd rather match the PV by label |
+| `existingClaim` | Creates **no** PVC and mounts the named PVC | You manage the PVC yourself (it must be in this release's namespace) |
+| none | Creates its PVC matched by `storageClassName` + `accessMode` only (previous behaviour) | Dynamic provisioning, or a class name only your PV uses |
+
+With `volumeName` or `selector` and no `storageClassName`, the chart renders
+`storageClassName: ""` so the cluster's default StorageClass is not injected
+(an injected default class would stop the PVC binding to your PV). If you set
+`storageClassName`, it is used as-is and must equal the PV's class. The PVC's
+`accessMode` (default `ReadWriteMany`) and `size` must also fit the PV.
+
+Bind to the PV by name (recommended):
 
 ```yaml
 mcpServer:
   logExtraction:
     persistence:
       enabled: true
-      size: 1000Mi                     # <= the PV's capacity above
-      storageClassName: b2bi-shared-logs
-      accessMode: ReadWriteMany
+      volumeName: b2bi-shared-logs-pv
+      storageClassName: standard           # = the PV's class; omit if the PV has no class
+      size: 1000Mi                         # <= the PV's capacity
 ```
+
+Or match it by label:
+
+```yaml
+mcpServer:
+  logExtraction:
+    persistence:
+      enabled: true
+      selector:
+        matchLabels:
+          intent: b2bi-shared-logs
+      storageClassName: standard
+      size: 1000Mi
+```
+
+Or mount a PVC you created yourself:
+
+```yaml
+# b2bi-shared-logs-pvc.yaml (in this release's namespace)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: b2bi-shared-logs-pvc
+  namespace: your-namespace
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: standard
+  volumeName: b2bi-shared-logs-pv
+  resources:
+    requests:
+      storage: 1000Mi
+```
+
+```yaml
+mcpServer:
+  logExtraction:
+    persistence:
+      enabled: true
+      existingClaim: b2bi-shared-logs-pvc
+```
+
+Then install or upgrade:
 
 ```bash
 helm upgrade --install my-agents ./ibm-b2bi-sfg-agents \
@@ -428,18 +595,37 @@ helm upgrade --install my-agents ./ibm-b2bi-sfg-agents \
   -f your-values.yaml
 ```
 
-Verify the resulting PVC actually bound to the PV from Step 3 (not some
-other PV):
+Verify the PVC bound to the PV from Step 3 (not some other PV):
 
 ```bash
-kubectl get pvc -n your-namespace -l app.kubernetes.io/component=mcp-server
-# VOLUME column should read b2bi-shared-logs-pv
+kubectl get pvc -n your-namespace
+# the logs PVC's VOLUME column should read b2bi-shared-logs-pv
 ```
+
+A bound PVC's `spec` can't be changed. To switch an existing release to
+`volumeName`/`selector`, or to change them, scale the MCP server to 0,
+delete its `-b2bi-logs` PVC, clear the PV's stale `spec.claimRef` if it shows
+`Released` (the data stays, as the PV is `Retain`), then run `helm upgrade`.
+
+Upgrading from a chart where the PVC was named `...-mcp-server-logs`: Helm
+removes that PVC and creates `...-mcp-server-b2bi-logs`. The old PVC can't be
+deleted while the old MCP pod still mounts it, so for a static `Retain` PV:
+
+```bash
+kubectl scale deploy/my-agents-ibm-b2bi-sfg-agents-mcp-server -n your-namespace --replicas=0
+helm upgrade my-agents ./ibm-b2bi-sfg-agents -n your-namespace -f your-values.yaml
+# the PV is now Released, still pointing at the old PVC
+kubectl patch pv b2bi-shared-logs-pv --type=json -p '[{"op":"remove","path":"/spec/claimRef"}]'
+```
+
+The new PVC then binds and the MCP server starts. If the PV is reserved with
+`claimRef`, set it to the new PVC name instead of removing it.
+A PVC whose `volumeName`/`selector` matches no available PV stays `Pending`.
 
 ### Step 5 — verify both sides see the same files
 
 ```bash
-kubectl exec -n your-namespace deploy/my-agents-ibm-b2bi-sfg-agents-mcp-server -c mcp-server -- ls /app/logs
+kubectl exec -n your-namespace deploy/my-agents-ibm-b2bi-sfg-agents-mcp-server -c mcp-server -- ls /app/b2bi/logs
 kubectl exec -n your-b2bi-namespace your-b2bi-release-b2bi-api-server-0 -- ls /ibm/trace/logs
 # both should list the same files
 ```
@@ -454,6 +640,60 @@ configuration. If your NFS server's export options are more restrictive
 (e.g. `root_squash` combined with strict UID/GID enforcement), you may need
 to adjust the export's squash/permission settings instead — this chart has
 no values-based control over the NFS server side of this.
+
+### SELinux — matching B2BI's level
+
+On SELinux-enforcing nodes (OpenShift), each namespace gets its own MCS level
+(e.g. `s0:c26,c10`), and files B2BI/SFG writes carry that level. An MCP pod at
+a different level is denied by SELinux even with correct UID/GID, so
+`/app/b2bi/logs` looks empty or returns `Permission denied`, or `_archive/`
+cannot be created. The B2BI and Agent Hub pods must run at the same level.
+
+First read both sides and confirm the mismatch:
+
+```bash
+oc get ns your-b2bi-namespace -o jsonpath='{.metadata.annotations.openshift\.io/sa\.scc\.mcs}{"\n"}'
+oc get ns your-namespace -o jsonpath='{.metadata.annotations.openshift\.io/sa\.scc\.mcs}{"\n"}'
+oc exec -n your-b2bi-namespace your-b2bi-release-b2bi-api-server-0 -- ls -Zd /ibm/trace/logs
+oc exec -n your-namespace deploy/my-agents-ibm-b2bi-sfg-agents-mcp-server -c mcp-server -- ls -Zd /app/b2bi/logs
+```
+
+#### Clusters that enforce the MCS level (namespace annotation or SCC)
+
+Where the level comes from the namespace (`restricted-v2` and similar SCCs use
+`MustRunAs` with the namespace's `openshift.io/sa.scc.mcs`), pod-level
+`seLinuxOptions` is rejected at admission, so the chart values cannot fix it.
+Align the configuration on the cluster instead, with your cluster admin:
+
+- Set the same `openshift.io/sa.scc.mcs` annotation on the B2BI namespace and
+  the Agent Hub namespace, then restart the pods in both. The UID range and
+  supplemental groups annotations do not need to match. Changing the MCS
+  annotation affects every workload in those namespaces, so avoid it in a
+  namespace shared with other tenants.
+- Or, if the level is enforced by an SCC, use an SCC whose
+  `seLinuxContext` is `MustRunAs` with the same `seLinuxOptions.level` for both
+  the B2BI and the MCP service accounts.
+
+This chart does not create or modify namespaces or SCCs.
+
+#### Clusters that do not enforce the MCS level
+
+Where pods may choose their own level, set it with the per-component security
+context overrides. Each is merged over the top-level `podSecurityContext` /
+`containerSecurityContext` (maps merge key by key, lists are replaced):
+
+| Component | Pod override | Container override |
+|---|---|---|
+| Agent | `agents.podSecurityContext` | `agents.containerSecurityContext` |
+| MCP server | `mcpServer.podSecurityContext` | `mcpServer.containerSecurityContext` |
+| Bundled Valkey | `sharedCacheStore.bundled.podSecurityContext` | `sharedCacheStore.bundled.containerSecurityContext` |
+
+```yaml
+mcpServer:
+  podSecurityContext:
+    seLinuxOptions:
+      level: "s0:c26,c10"   # must equal B2BI/SFG's level
+```
 
 ### Download links — `downloadApiSecretName`, `downloadExternalBaseUrl`
 
