@@ -1,8 +1,8 @@
-# IBM Sterling Control Center Monitor V6.4.2.0
+# IBM Sterling Control Center Monitor V6.4.3.0
 
 ## Introduction
 
-IBM▒ Control Center Monitor is a centralized monitoring and management system. It gives operations personnel the capability to continuously monitor the status of Configuration Managers, engines, and adapters across the enterprise for the following server types from one central location: IBM Sterling Connect:Direct▒, IBM Sterling Connect:Enterprise▒, IBM Sterling B2B Integrator, IBM Sterling File Gateway, IBM Global High Availability Mailbox, IBM Sterling Connect:Express, IBM QuickFile, IBM MQ Managed File Transfer and Many FTP servers. To find out more, see the Knowledge Center for [IBM Sterling Control Center Monitor](  https://www.ibm.com/docs/en/control-center/6.4.2?topic=sterling-control-center-monitor-642).
+IBM▒ Control Center Monitor is a centralized monitoring and management system. It gives operations personnel the capability to continuously monitor the status of Configuration Managers, engines, and adapters across the enterprise for the following server types from one central location: IBM Sterling Connect:Direct▒, IBM Sterling Connect:Enterprise▒, IBM Sterling B2B Integrator, IBM Sterling File Gateway, IBM Global High Availability Mailbox, IBM Sterling Connect:Express, IBM QuickFile, IBM MQ Managed File Transfer and Many FTP servers. To find out more, see the Knowledge Center for [IBM Sterling Control Center Monitor](  https://www.ibm.com/docs/en/control-center/6.4.3?topic=sterling-control-center-monitor-643).
 
 ## Chart Details
 
@@ -18,14 +18,11 @@ This chart deploys IBM Sterling Control Center Monitor on a container management
 ## Prerequisites
 
 1. Red Hat OpenShift Container Platform 
-   * Version 4.16.0 or later fixes
-   * Version 4.17.0 or later fixes
-   * Version 4.18.0 or later fixes
    * Version 4.19.0 or later fixes
    * Version 4.20.0 or later fixes
    * Version 4.21.0 or later fixes
    * Version 4.22.0 or later fixes
-2. Kubernetes version >= 1.31 and <=1.36 with beta APIs enabled.
+2. Kubernetes version >= 1.32 and <=1.37 with beta APIs enabled.
 3. Helm version >= 3.18.x and <=4.3.0
 4. Ensure that one of the supported database server (Oracle/DB2/MSSQL) is installed and the database is accessible from inside the cluster.
 5. Ensure that the docker images for IBM Sterling Control Center Monitor from IBM Entitled Registry are downloaded and pushed to an image registry accessible to the cluster.
@@ -299,7 +296,7 @@ This chart uses the following resources by default:
 ## Agreement to IBM Control Center License
 
 You must read the IBM Sterling Control Center License agreement terms before installation, using the below link:
-[License](https://www.ibm.com/support/customer/csol/terms/?id=L-LNLL-JTKJ77&lc=en) (L/N: L-LNLL-JTKJ77)
+[License](https://www.ibm.com/support/customer/csol/terms/?id=L-ZJQG-DY89RP&lc=en) (L/N: L-ZJQG-DY89RP)
 
 ## Installing the Chart
 
@@ -312,10 +309,10 @@ Ensure that the chart is downloaded locally and available.
 Run the below command
 
 ```bash
-$ helm install my-release -f values.yaml ibm-sccm-4.2.14.tgz
+$ helm install my-release -f values.yaml ibm-sccm-4.3.3.tgz
 ```
 
-Depending on the capacity of the kubernetes worker node and database network connectivity, chart deployment can take on average 6-7 minutes for Installing Control Center.
+Depending on the capacity of the kubernetes worker node and database network connectivity, chart deployment can take on average 3-4 minutes for Installing Control Center.
 
 ## Configuration
 
@@ -382,6 +379,7 @@ The following tables lists the configurable parameters of the IBM Control Center
 | `ccArgs.trustStore`                             | Truststore file path                                |                                          |
 | `ccArgs.adminEmailAddress`                      | Admin Email Address                                 |                                          |
 | `ccArgs.keyAlias`                               | Key Alias name                                      |                                          |
+| `ccArgs.updateKeystoreTruststore`               | Update Certificates during upgrade                  |                                          |
 | `ccArgs.packagePath`                            | Package Path                                        |                                          |
 | `ccArgs.seasPrimaryAddress`                     | SEAS Primary Address                                |                                          |
 | `ccArgs.seasPrimaryPort`                        | SEAS Primary Port number                            |                                          |
@@ -392,7 +390,7 @@ The following tables lists the configurable parameters of the IBM Control Center
 | `ccArgs.seasPersistentConnection`               | SEAS Persistent Connection required or not          | `N`                                      |
 | `ccArgs.seasSecureProtocol`                     | SEAS Secure Protocol name                           |                                          |
 | `ccArgs.otel.enabled`                           | OTEL Service is enabled or not                      | `false`                                  |
-| `ccArgs.otel.endpoints`                         | OTEL Service's endpoints containing array with address and  protocols |                   |
+| `ccArgs.otel.endpoints`                         | OTEL Service's endpoints containing array with address and  protocols |                        |
 | `dashboard.enabled`                             | For making monitoring dashboard enabled             |                                          |
 | `persistentVolumeCCM.enabled`                   | persistent volume for all volumes except user input | `true`                                   |
 | `persistentVolumeCCM.useDynamicProvisioning`    | To use storage classes to dynamically create PV     | `false`                                  |
@@ -450,17 +448,21 @@ The following tables lists the configurable parameters of the IBM Control Center
 | `initResources.requests.memory`                 | Container Memory requested                          | `1Gi`                                    |
 | `serviceAccount.create`                         | Enable/disable service account creation             | `false`                                  |
 | `serviceAccount.name`                           | Name of Service Account to use  for container       | `default`                                |
-| `affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"   |                                          |
-| `affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"  |                                          |
-| `affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAffinity.requiredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity" |                                          |
-| `affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAffinity.preferredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"         |                                          |
-| `affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"  |                                          |
-| `affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity" |                                          |
+| `affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"   |                                        |
+| `affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"  |                                        |
+| `affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAffinity.requiredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity" |                                        |
+| `affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAffinity.preferredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"         |                                        |
+| `affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity"  |                                        |
+| `affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution` | k8s PodSpec.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution. Refer section "Affinity" |                                        |
 | `autoscaling.enabled`                           | Autoscaling is enabled or not                       | `false`                                  |
 | `autoscaling.minReplicas`                       | minimum pod replica                                 | `1`                                      |
 | `autoscaling.maxReplicas`                       | Maximum pod replica                                 | `2`                                      |
 | `autoscaling.targetCPUUtilizationPercentage`    | Traget CPU Utilization                              | `60`                                     |
 | `autoscaling.targetMemoryUtilizationPercentage` | Traget Memory Utilization                           | `60`                                     |
+| `startupProbe.enabled`                          | To configure whether startupProbe is enabled or not | `true`                                   |
+| `startupProbe.initialDelaySeconds`              | Initial delays for startupProbe                     | `60`                                     |
+| `startupProbe.timeoutSeconds`                   | Timeout for startupProbe                            | `45`                                     |
+| `startupProbe.periodSeconds`                    | Time period for startupProbe                        | `60`                                     |
 | `livenessProbe.initialDelaySeconds`             | Initial delays for liveness                         | `60`                                     |
 | `livenessProbe.timeoutSeconds`                  | Timeout for liveness                                | `45`                                     |
 | `livenessProbe.periodSeconds`                   | Time period for liveness                            | `60`                                     |
@@ -489,7 +491,7 @@ The following tables lists the configurable parameters of the IBM Control Center
 | `extraInitContainers.digest.enabled`            | Flag for using digest for images of init container  | `false`                                  |
 | `extraInitContainers.digest.value`              | Image digest value used for init container          |                                          |
 | `extraInitContainers.userInput.enabled`         | user input should be shared volume or not           | `false`                                  |
-| `hostAliases`                                   | Adding entry of hostname with IP Address in /etc/hosts file | `[]`                     |
+| `hostAliases`                                   | Adding entry of hostname with IP Address in /etc/hosts file | `[]`                             |
 | `defaultPodDisruptionBudget.enabled`            | This flag will be used to enable or disable         | `false`                                  |
 | `defaultPodDisruptionBudget.minAvailable`       | Minimum replicas required for pod disruption budget | `0`                                      |
 | `ingress.enabled`                               | Flag to eanble or disable ingress                   | `false`                                  |
@@ -502,6 +504,8 @@ The following tables lists the configurable parameters of the IBM Control Center
 | `licenseType`                                   | Application license type                            | `non-prod`                               |
 | `consoleLogEnabled`                             | To enable engine logs to redirect to console        | `false`                                  |
 | `terminationGracePeriodSeconds`                 | To shut down pod gracefully with this value         | `30`                                     |
+| `tolerations`                                   | To configure tolerations to allow pods on tainted nodes | `30`                                 |
+| `topologySpreadConstraints`                     | To configure pod distribution across nodes or zones.    | `30`                                 |
 
 > **Tip**: If `ccArgs.dbinit` flag is true, then Only Monitored server activities will be deleted. Change this to true only if you need to delete all the monitored servers' activities. Even when this flag is true, no summary data (CC_PROCESS, CC_FILE_TRANSFER) will be deleted. Also, no configuration data such as Rules, SLCs, Monitored servers connection details will be deleted.
 
@@ -510,13 +514,13 @@ The following tables lists the configurable parameters of the IBM Control Center
 Specify each parameter in values.yaml to `helm install`. For example,
 
 ```bash
-helm install my-release -f values.yaml ibm-sccm-4.2.14.tgz
+helm install my-release -f values.yaml ibm-sccm-4.3.3.tgz
 ```
 
 Alternatively, a YAML file that specifies the values for the parameters can be provided while installing the chart. You can create a copy of values.yaml file e.g. my-values.yaml and edit the values that you need to override. Use the my-values.yaml file for installation. For example,
 
 ```bash
-helm install <release-name> -f my-values.yaml ibm-sccm-4.2.14.tgz
+helm install <release-name> -f my-values.yaml ibm-sccm-4.3.3.tgz
 ```
 > **Tip**: You can use the default [values.yaml](values.yaml)
 
@@ -549,7 +553,7 @@ You would want to upgrade your deployment when you have a new docker image for a
 2. Run the following command to upgrade your deployments.
 
 ```sh
-helm upgrade my-release -f values.yaml ibm-sccm-4.2.14.gz
+helm upgrade my-release -f values.yaml ibm-sccm-4.3.3.gz
 ```
 
 Refer [RELEASENOTES.md](RELEASENOTES.md) for Fix history.
@@ -628,7 +632,7 @@ Use `networkPolicy` to control traffic flow at the port level.
 
 1. All sensitive application data at rest is stored in binary format so user cannot decrypt it. This chart does not support Encryption of user data at rest by default. Administrator can configure storage encryption to encrypt all data at rest.
 
-2. Data in motion is encrypted using transport layer security(TLS 1.2). For more information please see product [Knowledge center link]( https://www.ibm.com/docs/en/control-center/6.4.2?topic=sterling-control-center-monitor-642 )
+2. Data in motion is encrypted using transport layer security(TLS 1.2). For more information please see product [Knowledge center link]( https://www.ibm.com/docs/en/control-center/6.4.3?topic=sterling-control-center-monitor-643 )
 
 
 ## Storage
@@ -642,13 +646,9 @@ IBM Sterling Control Center Helm chart supports both dynamic and pre-created per
 ## Limitations
 
 - High availability and scalability are supported in traditional way of Control Center deployment using Kubernetes load balancer service.
-- IBM Control Center Monitor chart supports only amd64,ppc64le architecture.
-- In a containerized environment, the following certificate management features are not supported:
-  - Keystore certificate management
-  - Truststore certificate management
-  - Certificate management using Venafi
+- IBM Control Center Monitor chart supports only amd64,ppc64le,s390x architecture.
 - SSP reports will not run in container enironment
 
 ## Documentation
 
-[IBM Sterling Control Center](https://www.ibm.com/docs/en/control-center/6.4.2?topic=sterling-control-center-monitor-642)
+[IBM Sterling Control Center](https://www.ibm.com/docs/en/control-center/6.4.3?topic=sterling-control-center-monitor-643)
