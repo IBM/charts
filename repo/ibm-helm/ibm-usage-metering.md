@@ -42,9 +42,12 @@ For migration from OLM-based deployment, see [helm-migration/README.md](../helm-
 | `ibmUsageMetering.createRBAC` | Create RBAC resources required by the chart | `true` |
 | `ibmUsageMetering.createRBACInWatchedNamespaces` | Create RBAC resources in each watched namespace (requires `executionMode: PROCESSOR_CAPACITY_ENABLED`) | `true` |
 | `ibmUsageMetering.executionMode` | Execution mode for contractual metrics collection. Set to `PROCESSOR_CAPACITY_ENABLED` to enable processor capacity metering | `standard` |
-| `ibmUsageMetering.watchNamespace` | Comma-separated list of namespaces to watch. When empty, derived from `global.instanceNamespace` and `global.tetheredNamespaces` | `""` |
+| `ibmUsageMetering.watchNamespace` | Comma-separated list of namespaces to watch. When empty, derived from `global.instanceNamespace` and `global.tetheredNamespaces`. Ignored when `ibmUsageMetering.features.nssEnabled` is `false`. | `""` |
 | `ibmUsageMetering.features.nodeCpuCappingEnabled` | Enable node CPU capping | `true` |
 | `ibmUsageMetering.features.kubeRBACAuthEnabled` | Enable kube RBAC authentication | `false` |
+| `ibmUsageMetering.features.grouping.chargeback.enabled` | Enable chargeback (cost allocation) reporting by namespace label groups. Chargeback always uses namespace grouping. | `false` |
+| `ibmUsageMetering.features.grouping.chargeback.labelKey` | Namespace label key used to identify chargeback groups. When not set, License Service applies its own default (`ibm-chargeback-group`). | `""` (unset) |
+| `ibmUsageMetering.features.nssEnabled` | Enable namespace scope, so that License Service reads only the watched namespaces. Set to `false` to make License Service read pods, deployments, and `IBMLicensingDefinitions` in all namespaces. | `true` |
 | `ibmUsageMetering.operator.serviceAccount.name` | Override the operator pod service account name. Use with `createRBAC: false` for pre-created service accounts | `ibm-usage-metering-operator` |
 | `ibmUsageMetering.operator.podAnnotations` | Extra annotations added to the operator pod. Existing IBM product annotations cannot be overridden | `{}` |
 | `ibmUsageMetering.operator.podLabels` | Extra labels added to the operator pod. Existing selector labels cannot be overridden | `{}` |

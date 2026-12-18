@@ -49,6 +49,9 @@ For migration from OLM-based deployment, see [helm-migration/README.md](../helm-
 | `ibmUsageMetering.operand.serviceAccount.name` | Custom service account name for operand | `ibm-usage-metering-instance` |
 | `ibmUsageMetering.features.nodeCpuCappingEnabled` | Enable node CPU capping RBAC rules | `true` |
 | `ibmUsageMetering.features.kubeRBACAuthEnabled` | Enable Kubernetes RBAC authentication rules | `false` |
+| `ibmUsageMetering.features.grouping.chargeback.enabled` | Enable chargeback (cost allocation) reporting. When true, grants `get`/`list` on `namespaces` cluster-wide. Chargeback always uses namespace grouping. | `false` |
+| `ibmUsageMetering.features.grouping.chargeback.labelKey` | Namespace label key for chargeback groups. When not set, License Service applies its own default (`ibm-chargeback-group`). | `""` (unset) |
+| `ibmUsageMetering.features.nssEnabled` | Enable namespace scope, so that License Service reads only the watched namespaces. Set to `false` to make License Service read pods, deployments, and `IBMLicensingDefinitions` in all namespaces. | `true` |
 
 ## Uninstalling
 
