@@ -50,30 +50,63 @@ The following is a list of the Cognos Analytics services that will appear when C
 - UI Service
 - Smarts Service
 - Data Service
-- Agentic Service(optional) 
-       
-## Resources Required 
+- Agentic AI Stack (optional, deployed as a group — see below)
+    - Agentic AI Service (`ca-agentic-ai`, with OpenSearch and Redis sidecars)
+    - LiteLLM Proxy (`litellm`) — **required** when the Agentic AI Service is enabled
+    - Embedding Service (`ca-embedding-service`) — **required** when the Agentic AI Service is enabled
 
-The minimum required to deploy Cognos Analytics Certified containers is
+See [Agentic AI stack dependencies](#agentic-ai-stack-dependencies) for the required Helm settings and [Agentic AI Stack](#agentic-ai-stack) for all configuration parameters.
+
+## Resources Required
+
+The minimum required to deploy Cognos Analytics Certified containers (without Agentic AI) is
 
 - 3 worker nodes
-- Cores: 16 
-- Memory: 32 GiB 
+- Cores: 16
+- Memory: 32 GiB
+
+When the Agentic AI stack is enabled (Agentic AI Service + LiteLLM + Embedding Service), the total resource requests grow to about 20 cores and 38 GiB (see the totals below). Plan for at least 3 worker nodes with a combined 20 cores and 40 GiB.
 
 ## The following is an estimation of the compute resources for each of the Cognos Analytics services
+
+The values below are derived from the default `values.yaml` settings with one replica per service (`1Gi = 1,024Mi`). Each Cognos Analytics service pod (`ca-cm`, `ca-reporting`, `ca-rest`, `ca-ui`, `ca-smarts`, `ca-dss`) includes the `caproxy` sidecar (200m / 400m CPU, 200Mi / 800Mi memory). The `caproxy` row is the `caproxy-frontdoor` ingress pod. The optional private (Altera) frontdoor, HPA scale-out and replicas above 1 are not included.
+
+### Cognos Analytics services (required)
+
 |  Pod Name              | Cpu Requests | Cpu Limits | Mem Requests | Mem Limits |
 |:---|---:|---:|---:|---:|
-| ca-cm                  |     4,200m    |   8,400m    |    4,200Mi    |  8,800Mi    |
-| ca-reporting           |     2,200m    |   6,400m    |    4,200Mi    | 11,800Mi    |
-| ca-rest                |     2,200m    |   4,400m    |    4,200Mi    |  6,800Mi    |
-| ca-ui                  |     3,200m    |   3,400m    |    4,200Mi    |  6,800Mi    |
-| ca-smarts              |     2,200m    |   5,400m    |    5,200Mi    |  8,800Mi    |
-| ca-dss                 |     2,200m    |   6,400m    |    6,200Mi    | 11,800Mi    |
-| caproxy                |      400m    |   1,000m    |     200Mi    |   8,00Mi    |
-| ca-agentic-ai (optional)|    2,000m    |   5,000m    |    5,120Mi    | 10,240Mi    |
-|              |              |            |              |            |
-| Total (Required)       |    16,300m    |  35,400m    |   28,400Mi    | 53,600Mi    |
-| Total (with Agentic AI)        |    18,300m    |  40,400m    |   33,520Mi    | 63,840Mi    |
+| ca-cm                  |     4,200m    |   8,400m    |    4,296Mi    |  8,992Mi    |
+| ca-reporting           |     2,200m    |   6,400m    |    4,296Mi    | 11,040Mi    |
+| ca-rest                |     2,200m    |   4,400m    |    4,296Mi    |  6,944Mi    |
+| ca-ui                  |     2,200m    |   4,400m    |    4,296Mi    |  6,944Mi    |
+| ca-smarts              |     2,200m    |   5,400m    |    5,320Mi    |  8,992Mi    |
+| ca-dss                 |     2,200m    |   6,400m    |    6,344Mi    | 11,040Mi    |
+| caproxy                |       100m    |     200m    |      200Mi    |    800Mi    |
+| **Total (Required)**   |  **15,300m**  | **35,600m** |  **29,048Mi** | **54,752Mi** |
+
+### Agentic AI stack (optional)
+
+When `services.agenticAIService.enabled` is `true`, the Agentic AI Service, LiteLLM and the Embedding Service must all be deployed.
+
+|  Pod Name              | Replicas | Cpu Requests | Cpu Limits | Mem Requests | Mem Limits |
+|:---|:---:|---:|---:|---:|---:|
+| ca-agentic-ai (1) | 1 |  2,000m |  5,000m |  5,120Mi | 10,240Mi |
+| litellm (required with Agentic AI) | 1 |    500m |  2,000m |    512Mi |  2,048Mi |
+| ca-embedding-service (required with Agentic AI) (2) | 2 |  2,000m |  8,000m |  4,096Mi |  8,192Mi |
+| **Total (Agentic AI stack)** | |  **4,500m** | **15,000m** |  **9,728Mi** | **20,480Mi** |
+
+(1) The `ca-agentic-ai` pod contains three containers: `ca-agentic-ai` (500m/2 CPU, 2Gi/4Gi), the OpenSearch sidecar (1/2 CPU, 2Gi/4Gi) and the Redis sidecar (500m/1 CPU, 1Gi/2Gi). When `enableExternalOpenSearch` or `enableExternalRedis` is used, the corresponding sidecar is not deployed and its resources are no longer needed.
+
+(2) The figures are for the default two replicas (1 CPU / 2Gi request and 4 CPU / 4Gi limit per replica).
+
+### Overall totals
+
+|  Deployment                     | Cpu Requests | Cpu Limits | Mem Requests | Mem Limits |
+|:---|---:|---:|---:|---:|
+| Total (Required)                |  15,300m |  35,600m |  29,048Mi |  54,752Mi |
+| Total (with Agentic AI)         |  19,800m |  50,600m |  38,776Mi |  75,232Mi |
+
+`Total (with Agentic AI)` is the required total plus `ca-agentic-ai`, `litellm` and `ca-embedding-service`.
 
 ## Red Hat OpenShift SecurityContextConstraints Requirements
 Custom SecurityContextConstraints definition:
@@ -512,6 +545,20 @@ configs:
 - Reduced ephemeral storage pressure
 - Easier maintenance and cleanup operations
 
+## Content Manager Data PVC
+The Content Manager Data PVC (pvcCmData) is an optional PVC for Content Manager data. When configured, it is mounted in the Content Manager pod.
+- **Mount Path:** `/opt/ibm/cognos/analytics/data`
+- **Access Mode:** ReadWriteOnce
+
+Note if a PVC is specified, and the PVC doesn't not exist, Helm will stop the deployment and report an error, similar to the following
+
+Error: INSTALLATION FAILED: execution error at (ibm-cacc-prod/templates/checks/cmDataCheck.yaml:24:10): The provided PVC cm-data-pvc does NOT exist in the namespace <namespace>
+
+```
+configs:
+  pvcCmData:
+```
+
 ## Additional Olap Properties
 > **⚠️ DEPRECATION NOTICE:** Using ConfigMap for configuration properties is deprecated. ConfigMap does not support subfolders and has limitations with complex configurations. **It is recommended to use the Artifacts PVC `/artifacts/configuration` folder instead**, which supports both files and subfolders. See the [Artifacts PVC](#artifacts-pvc) section for details.
 
@@ -562,6 +609,7 @@ The following tables lists the configurable parameters of the ibm-cacc chart and
 |configs.pvcCmTmp|Specify a PVC for Content Manager temporary storage (session data, temp files). Optional. Recommended size: 10-20Gi|""|
 |configs.pvcReportingTmp|Specify a PVC for Reporting Service temporary storage (report outputs, temp processing). Optional. Recommended size: 20-50Gi. Fast SSD recommended|""|
 |configs.pvcDssTmp|Specify a PVC for Dataset Service temporary storage (data processing, temp datasets). Optional. Recommended size: 20-50Gi. Fast SSD recommended|""|
+|configs.pvcCmData|Specify a PVC for Content Manager data. Optional|""|
 ## Advanced Properties Configuration
 Advanced Cognos properties can be configured for Content Manager Service, Reporting Service, and Data Service. These properties are injected into the cogstartup.xml configuration file as advancedSettings parameters during container startup.
 ### Content Manager Service Advanced Properties
@@ -647,6 +695,7 @@ The IBM Product Framework (IPF) logging properties control how Cognos Analytics 
 ### IPF Logging Properties
 | Parameter | Description | Default | Valid Range |
 |-----------|-------------|---------|-------------|
+| `ipfEnable` | Enable IPF file logging. When `true`, the IPF file appender keeps writing to `../logs/cogaudit.log`. When `false`, the `cogaudit.log` appender path is redirected to `/dev/null` because audit data is captured in the audit database. | `false` | boolean |
 | `ipfEnableTCPConnection` | Use TCP (`true`) or UDP (`false`) for communication between product components and the log server. | `false` | boolean |
 | `ipfWorkerThreads` | Maximum number of threads on the local log server for processing incoming log messages. More threads = more memory used. | `10` | 1-20 |
 | `ipfFile.appenderMaxSize` | Maximum log file size in MB. When exceeded, a new backup file is created. | `10` | 1-50 |
@@ -659,6 +708,7 @@ The IBM Product Framework (IPF) logging properties control how Cognos Analytics 
 ```yaml
 configs:
   contentManagerService:
+    ipfEnable: false
     ipfEnableTCPConnection: false
     ipfWorkerThreads: 10
     ipfFile.appenderMaxSize: 10
@@ -669,6 +719,7 @@ configs:
 ```yaml
 configs:
   reportService:
+    ipfEnable: false
     ipfEnableTCPConnection: false
     ipfWorkerThreads: 15
     ipfFile.appenderMaxSize: 25
@@ -679,6 +730,7 @@ configs:
 ```yaml
 configs:
   dataService:
+    ipfEnable: false
     ipfEnableTCPConnection: false
     ipfWorkerThreads: 10
     ipfFile.appenderMaxSize: 20
@@ -1245,6 +1297,9 @@ These configuration settings are required to deploy CACC.
 |services.contentManagerService.bootstrap_params|Configure bootstrap parameters to customize the behavior of the application server during startup|""|
 |services.contentManagerService.noopStart|Decide whether the application server starts in a no-operation mode|false|
 |services.contentManagerService.verboseStartupLogging|Enable or disable a detailed startup logging|false|
+|services.contentManagerService.startupProbe.initialDelaySeconds|Seconds to wait before the first application startup probe (minimum 0)|30|
+|services.contentManagerService.startupProbe.failureThreshold|Consecutive startup probe failures before restarting the application container (minimum 1)|60|
+|services.contentManagerService.startupProbe.timeoutSeconds|Timeout in seconds for each application startup probe (minimum 1)|1|
 
 ## Content Manager additional content configuration properties
 These configuration settings are optional to deploy CACC.
@@ -1280,6 +1335,9 @@ These configuration settings can be enabled to modify the execution profile of t
 |services.reportingService.limitsMemory|Set the memory limit for the container|10Gi|
 |services.reportingService.limitsEphemeralStorage|Set the ephemeral storage limit for the container|10Gi|
 |services.reportingService.verboseStartupLogging|Enable or disable detailed startup logging|false|
+|services.reportingService.startupProbe.initialDelaySeconds|Seconds to wait before the first application startup probe (minimum 0)|30|
+|services.reportingService.startupProbe.failureThreshold|Consecutive startup probe failures before restarting the application container (minimum 1)|90|
+|services.reportingService.startupProbe.timeoutSeconds|Timeout in seconds for each application startup probe (minimum 1)|1|
 |services.reportingService.rsvpMode|Specifies the Report Server execution mode. Value can be either 32-bit or 64-bit|"64-bit"|
 |services.reportingService.replicas|Number of Reporting service replicas to use on startup|1|
 |services.reportingService.enableAutoscaling|Enable auto Horizontal Pod Autoscaling (HPA)|false|
@@ -1326,6 +1384,9 @@ These configuration settings can be enabled to modify the execution profile of t
 |services.restService.limitsMemory|Set the memory limit for the container|6Gi|
 |services.restService.limitsEphemeralStorage|Set the ephemeral storage limit for the container|10Gi|
 |services.restService.verboseStartupLogging|Description|false|
+|services.restService.startupProbe.initialDelaySeconds|Seconds to wait before the first application startup probe (minimum 0)|30|
+|services.restService.startupProbe.failureThreshold|Consecutive startup probe failures before restarting the application container (minimum 1)|90|
+|services.restService.startupProbe.timeoutSeconds|Timeout in seconds for each application startup probe (minimum 1)|1|
 |services.restService.replicas|Number of Rest service replicas to use on startup|1|
 |services.restService.enableAutoscaling|Enable auto Horizontal Pod Autoscaling (HPA)|false|
 |services.restService.minReplicas|The minimum number of replicas to which the autoscaler may scale.|1|
@@ -1358,6 +1419,9 @@ These configuration settings can be enabled to modify the execution profile of t
 |services.uiService.limitsMemory|Set the memory limit for the container|6Gi|
 |services.uiService.limitsEphemeralStorage|Set the ephemeral storage limit for the container|10Gi|
 |services.uiService.verboseStartupLogging|Description|false|
+|services.uiService.startupProbe.initialDelaySeconds|Seconds to wait before the first application startup probe (minimum 0)|30|
+|services.uiService.startupProbe.failureThreshold|Consecutive startup probe failures before restarting the application container (minimum 1)|90|
+|services.uiService.startupProbe.timeoutSeconds|Timeout in seconds for each application startup probe (minimum 1)|1|
 |services.uiService.replicas|Number of User Interface service replicas to use on startup|1|
 |services.uiService.enableAutoscaling|Enable auto Horizontal Pod Autoscaling (HPA)|false|
 |services.uiService.minReplicas|The minimum number of replicas to which the autoscaler may scale.|1|
@@ -1390,6 +1454,9 @@ These configuration settings can be enabled to modify the execution profile of t
 |services.smartsService.limitsMemory|Set the memory limit for the container|8Gi|
 |services.smartsService.limitsEphemeralStorage|Set the ephemeral storage limit for the container|10Gi|
 |services.smartsService.verboseStartupLogging|Description|false|
+|services.smartsService.startupProbe.initialDelaySeconds|Seconds to wait before the first application startup probe (minimum 0)|30|
+|services.smartsService.startupProbe.failureThreshold|Consecutive startup probe failures before restarting the application container (minimum 1)|60|
+|services.smartsService.startupProbe.timeoutSeconds|Timeout in seconds for each application startup probe (minimum 1)|1|
 |services.smartsService.replicas|Number of Smarts service replicas to use on startup|1|
 |services.smartsService.enableAutoscaling|Enable auto Horizontal Pod Autoscaling (HPA)|false|
 |services.smartsService.minReplicas|The minimum number of replicas to which the autoscaler may scale.|1|
@@ -1406,13 +1473,41 @@ These configuration settings can be enabled to modify the execution profile of t
 
 |services.smartsService.scaleUpWindowPolicySeconds|This helps prevent unnecessary scaling if metrics are fluctuating. For example, a stabilizationWindowSeconds of 300 means the HPA will wait 300 seconds before scaling down pods to the new, desired number of replicas.|30|
 
-## Agentic AI Service configuration settings
+## Agentic AI Stack
+
+The Agentic AI Stack is an optional group of pods that is deployed together. All configuration settings for the stack are described in this section:
+
+- [Agentic AI Stack dependencies](#agentic-ai-stack-dependencies)
+- [Agentic AI Service](#agentic-ai-service-configuration-settings) — including the OpenSearch and Redis sidecars and their external alternatives
+- [Enable Agentic AI in the Cognos Analytics UI](#enable-agentic-ai-in-the-cognos-analytics-ui) — post-deployment step
+- [LiteLLM Proxy](#litellm-proxy---bring-your-own-llm-byo-llm) — required with the Agentic AI Service
+- [Embedding Service](#embedding-service-configuration-settings) — required with the Agentic AI Service
+
+### Agentic AI stack dependencies
+
+The Agentic AI Service is not a stand-alone pod. LiteLLM is no longer optional once Agentic AI is used: the Agentic AI Service reaches its LLM and embedding models only through LiteLLM, and LiteLLM in turn routes embedding requests to the Embedding Service.
+
+```
+ba-agentic-ai  →  litellm-proxy  →  embedding-service (local embedding models)
+                                 →  external LLM providers (BYO-LLM)
+```
+
+| Feature | Required Helm settings |
+|:---|:---|
+| Agentic AI | `services.agenticAIService.enabled: true`, `litellm.enabled: true`, `services.embeddingService.enabled: true` |
+
+If Agentic AI is not used, none of these pods are deployed and only the required Cognos Analytics services in [Resources Required](#resources-required) apply.
+
+### Agentic AI Service configuration settings
 These configuration settings can be enabled to configure the BA Agentic AI Service with OpenSearch and Redis sidecars.
+
+> **Note**: When `services.agenticAIService.enabled` is `true`, `litellm.enabled` and `services.embeddingService.enabled` must also be `true` (LiteLLM and the Embedding Service are no longer optional for Agentic AI). See [Agentic AI stack dependencies](#agentic-ai-stack-dependencies).
+
 | Parameter                  | Description                                     | Default                                                    |
 | -----------------------    | ---------------------------------------------   | ---------------------------------------------------------- |
 |services.agenticAIService.caBaseUrl|Base URL of the Cognos Analytics instance used by the Agentic AI service for internal API calls|""|
 |services.agenticAIService.licenseKey|License key for the Agentic AI service|""|
-|services.agenticAIService.enabled|Enable or disable the Agentic AI Service|false|
+|services.agenticAIService.enabled|Enable or disable the Agentic AI Service. Requires `litellm.enabled: true` and `services.embeddingService.enabled: true`|false|
 |services.agenticAIService.pullPolicy|Configure the update policy for the container images. Acceptable values are Always, Never, or IfNotPresents.|IfNotPresent|
 |services.agenticAIService.name|Name of the Agentic AI service container|ba-agentic-ai|
 |services.agenticAIService.digest|Modify only if asked to do so by Cognos Support person|Current image digest is included in the Helm chart|
@@ -1428,8 +1523,9 @@ These configuration settings can be enabled to configure the BA Agentic AI Servi
 |services.agenticAIService.targetPort|Target port for the Agentic AI service container|8000|
 |services.agenticAIService.logLevel|Log level for the Agentic AI service (debug, info, warning, error)|info|
 |services.agenticAIService.workers|Number of worker processes for the Agentic AI service|4|
+|services.agenticAIService.maxConcurrentBulkJobs|Maximum concurrent bulk indexing jobs per worker process (`MAX_CONCURRENT_BULK_JOBS`). Accepts a positive integer; set to `""` to omit the environment variable and inherit the image default.|1|
 
-## Agentic AI Service - OpenSearch Sidecar configuration settings
+#### OpenSearch Sidecar configuration settings
 These configuration settings control the OpenSearch sidecar container that provides search capabilities for the Agentic AI service.
 | Parameter                  | Description                                     | Default                                                    |
 | -----------------------    | ---------------------------------------------   | ---------------------------------------------------------- |
@@ -1450,21 +1546,21 @@ These configuration settings control the OpenSearch sidecar container that provi
 |services.agenticAIService.openSearchPvcStorageClassName|Storage class name for OpenSearch PVC|"default"|
 |services.agenticAIService.openSearchPvcStorageSize|Storage size for OpenSearch PVC|10Gi|
 
-## Agentic AI Service - External OpenSearch configuration settings
+#### External OpenSearch configuration settings
 
 The Agentic AI service can be configured to use an external OpenSearch instance instead of the built-in OpenSearch sidecar. This is useful for production deployments where you want to use a managed OpenSearch service or your own OpenSearch cluster.
 
 
-### Configuration Parameters
+##### Configuration Parameters
 
 | Parameter                  | Description                                     | Default                                                    |
 | -----------------------    | ---------------------------------------------   | ---------------------------------------------------------- |
 |services.agenticAIService.enableExternalOpenSearch|Enable external OpenSearch instead of sidecar|false|
-|services.agenticAIService.openSearchVerifyCerts|Verify SSL certificates for the external OpenSearch connection (set to "true" or "false")|"false"|
+|services.agenticAIService.openSearchVerifyCerts|Verify SSL certificates for the external OpenSearch connection (set to "true" or "false"). When the external OpenSearch uses a private CA, set this to "true" and add the optional `ca.crt` key to the external OpenSearch secret|"false"|
 |services.agenticAIService.openSearchUseSSL|Enable SSL for the external OpenSearch connection (set to "true" or "false")|"true"|
 
 
-### Prerequisites
+##### Prerequisites
 
 Before enabling external OpenSearch, you must create a Kubernetes Secret containing the connection details:
 
@@ -1476,14 +1572,30 @@ kubectl create secret generic ca-external-opensearch-credentials-secret \
   -n <namespace>
 ```
 
+If the external OpenSearch presents a certificate signed by a private (or otherwise non-public) CA, also add the CA certificate as the optional `ca.crt` key and set `openSearchVerifyCerts: "true"`:
+
+```bash
+kubectl create secret generic ca-external-opensearch-credentials-secret \
+  --from-literal=url='https://hostname:9200' \
+  --from-literal=username=admin \
+  --from-literal=password=your-password \
+  --from-file=ca.crt=/path/to/opensearch-ca.pem \
+  -n <namespace>
+```
+
+`ca.crt` is a PEM file (not base64 encoded) and may contain several certificates, for example an intermediate CA followed by the root CA. It must contain the CA that signed the OpenSearch server certificate.
+
 **Important Notes:**
 - The secret name must be `ca-external-opensearch-credentials-secret` (or the value specified in `secretNames.external_opensearch_creds`)
 - The `url` field is required and must include the scheme (`https://` or `http://`) and port
 - The `username` and `password` fields are read from the secret and injected as `OPENSEARCH_USER` / `OPENSEARCH_PASSWORD` environment variables
 - When `enableExternalOpenSearch` is `true`, the OpenSearch sidecar container is **not** started even if `useOpenSearchSidecar` is `true`
+- The `ca.crt` key is optional. When it is present, the chart mounts it in the `ca-agentic-ai` container at `/etc/opensearch-ca/ca.crt` and sets `OPENSEARCH_CA_CERTS=/etc/opensearch-ca/ca.crt`. The application uses this file only when `openSearchVerifyCerts` is `"true"`. When the key is absent, nothing is mounted and `OPENSEARCH_CA_CERTS` is not set, so existing deployments behave as before
+- The chart looks for the `ca.crt` key when it is installed or upgraded. If you add or change `ca.crt` after the release is deployed, run `helm upgrade` (or restart the `ca-agentic-ai` deployment after the upgrade) so the pod picks it up
+- With `openSearchVerifyCerts: "false"` the connection is still encrypted, but the server certificate is not verified and `ca.crt` is not used
 
 
-### Enabling External OpenSearch
+##### Enabling External OpenSearch
 
 Update your Helm values file or use `--set` during installation/upgrade:
 
@@ -1493,7 +1605,7 @@ services:
     enabled: true
     enableExternalOpenSearch: true
     openSearchUseSSL: "true"
-    openSearchVerifyCerts: "false"
+    openSearchVerifyCerts: "false"   # set to "true" together with the ca.crt key for a private CA
 ```
 
 Or via command line:
@@ -1505,7 +1617,7 @@ helm upgrade <release-name> ibm-cacc-prod \
 ```
 
 
-### Verification
+##### Verification
 
 After deployment, verify the configuration:
 
@@ -1522,13 +1634,19 @@ kubectl exec -it deployment/ca-agentic-ai -n <namespace> -- env | grep OPENSEARC
 # OPENSEARCH_PASSWORD=...
 # OPENSEARCH_USE_SSL=true
 # OPENSEARCH_VERIFY_CERTS=false
+# OPENSEARCH_CA_CERTS=/etc/opensearch-ca/ca.crt   (only when the secret has a ca.crt key)
+
+# If the secret has a ca.crt key, check that the CA is mounted and matches the server
+kubectl exec deployment/ca-agentic-ai -c ca-agentic-ai -n <namespace> -- ls -l /etc/opensearch-ca/ca.crt
+kubectl exec deployment/ca-agentic-ai -c ca-agentic-ai -n <namespace> -- \
+  python3 -c "import os; from opensearchpy import OpenSearch; c=OpenSearch(hosts=[os.environ['OPENSEARCH_URL']], http_auth=(os.environ['OPENSEARCH_USER'], os.environ['OPENSEARCH_PASSWORD']), use_ssl=True, verify_certs=True, ca_certs=os.environ['OPENSEARCH_CA_CERTS']); print(c.info()['version']['number'])"
 
 # Check pod logs for OpenSearch connection
 kubectl logs -l app=ca-agentic-ai -n <namespace> --tail=50 | grep -i opensearch
 ```
 
 
-## Agentic AI Service - Redis Sidecar configuration settings
+#### Redis Sidecar configuration settings
 These configuration settings control the Redis sidecar container that provides caching capabilities for the Agentic AI service.
 | Parameter                  | Description                                     | Default                                                    |
 | -----------------------    | ---------------------------------------------   | ---------------------------------------------------------- |
@@ -1547,19 +1665,19 @@ These configuration settings control the Redis sidecar container that provides c
 |services.agenticAIService.pdb.minAvailable|Minimum number of pods that must be available during voluntary disruptions (e.g., node drains, upgrades). Ensures high availability.|1|
 
 |services.agenticAIService.extraEnv|Used to add any extra environment variables to agenticAIService deployment|No default|
-## Agentic AI Service - External Redis configuration settings
+#### External Redis configuration settings
 
 The Agentic AI service can be configured to use an external Redis instance instead of the built-in Redis sidecar. This is useful for production deployments where you want to use a managed Redis service (such as IBM Cloud Databases for Redis) or your own Redis cluster.
 
 
-### Configuration Parameters
+##### Configuration Parameters
 
 | Parameter                  | Description                                     | Default                                                    |
 | -----------------------    | ---------------------------------------------   | ---------------------------------------------------------- |
 |services.agenticAIService.enableExternalRedis|Enable external Redis instead of sidecar|false|
 
 
-### Prerequisites
+##### Prerequisites
 
 Before enabling external Redis, you must create a Kubernetes Secret containing the Redis connection details:
 
@@ -1575,7 +1693,7 @@ cat redis-ca.crt > ca-bundle.crt
 cat openshift-ca.crt >> ca-bundle.crt  # Add OpenShift CA if needed
 
 # Step 2: Base64 encode the bundle
-CERT_B64=$(cat ca-bundle.crt | base64 -w 0)
+CERT_B64=$(base64 < ca-bundle.crt | tr -d '\n')   # portable: works on Linux and macOS (base64 -w 0 is GNU-only)
 
 # Step 3: Create secret
 kubectl create secret generic ca-external-redis-credentials-secret \
@@ -1595,7 +1713,7 @@ kubectl create secret generic ca-external-redis-credentials-secret \
   - Any other CA certificates needed for HTTPS connections
 
 
-### Getting OpenShift CA Certificate
+##### Getting OpenShift CA Certificate
 
 For OpenShift clusters with TLS, extract the OpenShift service CA:
 
@@ -1605,7 +1723,7 @@ oc get configmap -n openshift-service-ca openshift-service-ca.crt \
 ```
 
 
-### Enabling External Redis
+##### Enabling External Redis
 
 Update your Helm values file or use `--set` during installation/upgrade:
 
@@ -1625,7 +1743,7 @@ helm upgrade <release-name> ibm-cacc-prod \
 ```
 
 
-### Verification
+##### Verification
 
 After deployment, verify the configuration:
 
@@ -1645,7 +1763,7 @@ kubectl logs -l app=ca-agentic-ai -n <namespace> --tail=50 | grep -i redis
 ```
 
 
-### Example: IBM Cloud Databases for Redis
+##### Example: IBM Cloud Databases for Redis
 
 ```bash
 #!/bin/bash
@@ -1664,7 +1782,7 @@ cat openshift-ca.crt >> ca-bundle.crt
 echo "CA bundle contains $(grep -c 'BEGIN CERTIFICATE' ca-bundle.crt) certificates"
 
 # Step 3: Create secret
-CERT_B64=$(cat ca-bundle.crt | base64 -w 0)
+CERT_B64=$(base64 < ca-bundle.crt | tr -d '\n')   # portable: works on Linux and macOS (base64 -w 0 is GNU-only)
 kubectl create secret generic ca-external-redis-credentials-secret \
   --from-literal=url="$REDIS_URL" \
   --from-literal=certificate="$CERT_B64" \
@@ -1681,15 +1799,44 @@ kubectl rollout status deployment/ca-agentic-ai -n "$NAMESPACE"
 echo "External Redis configured successfully!"
 ```
 
+### Enable Agentic AI in the Cognos Analytics UI
 
-## Agentic AI Service - Bring Your Own LLM (BYO-LLM) with LiteLLM
+Deploying the Agentic AI Service with Helm is not enough on its own. After the pods are running, Agentic AI must also be enabled in the Cognos Analytics UI, both system-wide by an administrator and then per user.
 
-The Agentic AI service supports **Bring Your Own LLM (BYO-LLM)** functionality through LiteLLM proxy integration. This allows you to use external LLM providers (such as IBM watsonx.ai, AWS Bedrock, OpenAI, Azure AI Foundry, and Anthropic.) instead of or in addition to the default models.
+**Step 1: Enable Agentic AI features (administrator)**
+
+1. Log in to Cognos Analytics as a system administrator.
+2. Navigate to **Manage** → **Configuration** → **System** → **Agentic AI**.
+3. Turn on the **Allow agentic AI features** toggle.
+4. In the **Agentic service URL** field, enter the in-cluster URL of the Agentic AI service:
+
+   ```
+   http://ca-agentic-ai:9000
+   ```
+
+   The host name is the Kubernetes service `ca-agentic-ai` and the port is `services.agenticAIService.servicePort` (default `9000`). If you changed `servicePort` in your values file, use that port instead.
+5. Save the settings.
+
+**Step 2: Turn on Agentic AI in your profile (each user)**
+
+1. Wait about 10 to 20 seconds for the setting to take effect, then refresh the browser page.
+2. Open the profile menu (the user icon at the top right). An **Agentic AI** entry should now be listed.
+3. Click **Agentic AI** and turn it on.
+
+When Agentic AI is on, the Home page shows an **Agentic AI** option next to **Assistant AI** in the "Ask me anything about your data..." box.
+
+**Troubleshooting**
+- If **Agentic AI** does not appear in the profile menu after refreshing, wait a little longer and refresh again. Then confirm that the `ca-agentic-ai` pod is `Running` and that the service URL was entered exactly as shown above.
+- To use your own LLM, continue with [LiteLLM Proxy - Bring Your Own LLM (BYO-LLM)](#litellm-proxy---bring-your-own-llm-byo-llm) to create the LLM connection.
+
+### LiteLLM Proxy - Bring Your Own LLM (BYO-LLM)
+
+LiteLLM is a mandatory part of the Agentic AI stack: the Agentic AI service always talks to its LLM and embedding models through the LiteLLM proxy. The Agentic AI service supports **Bring Your Own LLM (BYO-LLM)** functionality through this LiteLLM proxy integration. This allows you to use external LLM providers (such as IBM watsonx.ai, AWS Bedrock, OpenAI, Azure AI Foundry, and Anthropic.) instead of or in addition to the default models.
 
 LiteLLM acts as a unified proxy that translates requests to different LLM providers into a consistent OpenAI-compatible API format, making it easy to switch between providers or use multiple models simultaneously.
 
 
-### Architecture
+#### Architecture
 
 The BYO-LLM implementation includes:
 - **LiteLLM Proxy**: A lightweight proxy service that routes requests to configured LLM providers
@@ -1698,11 +1845,11 @@ The BYO-LLM implementation includes:
 - **UI-Based Model Management**: Configure LLM connections directly through the Cognos Analytics UI
 
 
-### Configuration Parameters
+#### Configuration Parameters
 
 | Parameter                  | Description                                     | Default                                                    |
 | -----------------------    | ---------------------------------------------   | ---------------------------------------------------------- |
-|litellm.enabled|Enable or disable LiteLLM proxy service|false|
+|litellm.enabled|Enable or disable LiteLLM proxy service. **Required** when `services.agenticAIService.enabled` is `true` (also required by the Embedding Service)|false|
 |litellm.image.name|LiteLLM proxy container image name|litellm|
 |litellm.image.tag|Image tag for LiteLLM proxy|non-root|
 |litellm.image.pullPolicy|Image pull policy|IfNotPresent|
@@ -1720,7 +1867,7 @@ The BYO-LLM implementation includes:
 |litellm.logLevel|Log level (DEBUG, INFO, WARNING, ERROR)|ERROR|
 
 
-### Prerequisites
+#### Prerequisites
 
 Before enabling BYO-LLM, you need:
 
@@ -1730,7 +1877,7 @@ Before enabling BYO-LLM, you need:
 **Note**: Model configuration is done through the Cognos Analytics UI after deployment, not in Helm values.
 
 
-### Step 1: Create Kubernetes Secrets
+#### Step 1: Create Kubernetes Secrets
 
 Create the three required secrets for LiteLLM. You need to provide your own authentication keys and database credentials.
 
@@ -1773,7 +1920,7 @@ kubectl create secret generic litellm-db-url \
 - Ensure the PostgreSQL database exists and is accessible from the Kubernetes cluster
 
 
-### Step 2: Update Helm Values
+#### Step 2: Update Helm Values
 
 Configure LiteLLM in your Helm values file or override file:
 
@@ -1782,12 +1929,18 @@ litellm:
   enabled: true
   masterKey: "sk-your-master-key"  # Must match the secret
   saltKey: "sk-your-salt-key"      # Must match the secret
+
+services:
+  agenticAIService:
+    enabled: true
+  embeddingService:
+    enabled: true
 ```
 
 
-### Step 3: Deploy or Upgrade CACC
+#### Step 3: Deploy or Upgrade CACC
 
-Deploy or upgrade your CACC instance with LiteLLM enabled:
+Deploy or upgrade your CACC instance with LiteLLM enabled (together with `services.agenticAIService.enabled: true` and `services.embeddingService.enabled: true`):
 
 ```bash
 helm upgrade ca-instance ./ibm-cacc-prod \
@@ -1796,7 +1949,7 @@ helm upgrade ca-instance ./ibm-cacc-prod \
 ```
 
 
-### Step 4: Configure LLM Models via UI
+#### Step 4: Configure LLM Models via UI
 
 After deployment, configure your LLM connections through the Cognos Analytics UI:
 
@@ -1817,12 +1970,7 @@ After successfully setting the AI agent connection, a new item **"LiteLLM Model 
 
 All model configurations are stored in the PostgreSQL database and managed through the UI.
 
-
-
-
-
-
-## Embedding Service configuration settings
+### Embedding Service configuration settings
 
 The Embedding Service (`ba-embedding-service`) hosts HuggingFace embedding models in a dedicated pod so that the Agentic AI service no longer loads them in-process. Requests flow as:
 
@@ -1830,13 +1978,13 @@ The Embedding Service (`ba-embedding-service`) hosts HuggingFace embedding model
 ba-agentic-ai → litellm-proxy → embedding-service (port 8120)
 ```
 
-The service must be enabled together with `litellm.enabled=true` and `services.agenticAIService.enabled=true`.
+The Embedding Service is **required** whenever the Agentic AI service is used. It must be enabled together with `litellm.enabled=true` and `services.agenticAIService.enabled=true`.
 
-### Configuration Parameters
+#### Configuration Parameters
 
 | Parameter | Description | Default |
 | --------- | ----------- | ------- |
-|services.embeddingService.enabled|Enable or disable the Embedding Service|false|
+|services.embeddingService.enabled|Enable or disable the Embedding Service. **Required** when `services.agenticAIService.enabled` is `true`|false|
 |services.embeddingService.pullPolicy|Image pull policy. Acceptable values: Always, Never, IfNotPresent|IfNotPresent|
 |services.embeddingService.name|Container image name for the embedding service|ba-embedding-service|
 |services.embeddingService.digest|Image digest. Modify only if instructed by Cognos Support|Current digest is included in the Helm chart|
@@ -1852,18 +2000,18 @@ The service must be enabled together with `litellm.enabled=true` and `services.a
 |services.embeddingService.limitsMemory|Memory limit for the embedding service container|4Gi|
 |services.embeddingService.supportedModelIds|JSON array of embedding models baked into the image. Passed as the `SUPPORTED_MODEL_IDS` env var.|See values.yaml|
 
-### How SSL works
+#### How SSL works
 
 When `serviceTargetType: https` is set the chart injects `SSL_ENABLED=true` and `CERTS_DIR` into the container. The container's `entrypoint.sh` reads `SSL_ENABLED` and starts uvicorn with `--ssl-certfile` / `--ssl-keyfile` from `certsDir`. The Kubernetes readiness/liveness probes automatically switch to `scheme: HTTPS`, and the `EMBEDDING_SERVICE_URL` passed to litellm switches to `https://`.
 
 On the litellm side, an init container (`build-combined-ca`) concatenates the certifi system CA bundle already in the litellm image with the shared `ca-certificates` ConfigMap bundle, producing a combined bundle. When `litellm.sslVerify: true`, litellm uses this combined bundle to verify the embedding service certificate without losing trust of public CAs.
 
-### Prerequisites
+#### Prerequisites
 
-Before enabling the Embedding Service ensure the following are also enabled:
+The Embedding Service is part of the Agentic AI stack. Ensure the following are also enabled:
 
 - `services.agenticAIService.enabled: true`
-- `litellm.enabled: true`
+- `litellm.enabled: true` (LiteLLM is the only path from the Agentic AI service to the embedding pod)
 
 For HTTP (default) no Secrets are required.
 
@@ -1876,7 +2024,7 @@ kubectl create secret tls <RELEASE_NAME>-embedding-certs \
     -n ${NAMESPACE}
 ```
 
-### Override Example 1: Local embedding only (HTTP, no TLS)
+#### Override Example 1: Local embedding only (HTTP, no TLS)
 
 The simplest configuration — plain HTTP, no Secrets required.
 
@@ -1893,7 +2041,7 @@ litellm:
   enabled: true
 ```
 
-### Override Example 2: Local embedding with HTTPS
+#### Override Example 2: Local embedding with HTTPS
 
 **Step 1 — create embedding TLS secret (before helm deploy):**
 ```bash
@@ -1927,13 +2075,13 @@ litellm:
   sslVerify: true              # verify embedding-service cert using ca-certificates ConfigMap
 ```
 
-### Resource Sizing Reference
+#### Resource Sizing Reference
 
-| Pod | Replicas | CPU Request | CPU Limit | Memory Request | Memory Limit |
+| Pod | Replicas | CPU Request (per pod) | CPU Limit (per pod) | Memory Request (per pod) | Memory Limit (per pod) |
 |:----|:--------:|------------:|----------:|---------------:|-------------:|
 | ca-embedding-service | 2 | 1 | 4 | 2Gi | 4Gi |
 
-Two replicas are recommended so one is always available during rolling updates. Both replicas pre-load the models independently — the service is fully stateless.
+Two replicas are recommended so one is always available during rolling updates. Both replicas pre-load the models independently — the service is fully stateless. For the combined sizing of the whole Agentic AI stack, see [Resources Required](#the-following-is-an-estimation-of-the-compute-resources-for-each-of-the-cognos-analytics-services).
 
 ## Data Service configuration settings
 These configuration settings can be enabled to modify the execution profile of the DataSet Service 
@@ -1955,6 +2103,9 @@ These configuration settings can be enabled to modify the execution profile of t
 |services.dataService.limitsMemory|Set the memory limit for the container|16Gi|
 |services.dataService.limitsEphemeralStorage|Set the ephemeral storage limit for the container|10Gi|
 |services.dataService.verboseStartupLogging|Description|false|
+|services.dataService.startupProbe.initialDelaySeconds|Seconds to wait before the first application startup probe (minimum 0)|30|
+|services.dataService.startupProbe.failureThreshold|Consecutive startup probe failures before restarting the application container (minimum 1)|60|
+|services.dataService.startupProbe.timeoutSeconds|Timeout in seconds for each application startup probe (minimum 1)|1|
 |services.dataService.replicas|Number of Data service replicas to use on startup|1|
 |services.dataService.enableAutoscaling|Enable auto Horizontal Pod Autoscaling (HPA)|false|
 |services.dataService.minReplicas|The minimum number of replicas to which the autoscaler may scale.|1|
