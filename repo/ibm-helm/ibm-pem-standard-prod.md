@@ -11,9 +11,9 @@ This chart deploys IBM Partner Engagement Manager Standard cluster on a containe
 
 2. Red Hat OpenShift Container Platform version >= 4.19
 
-3. Helm version >= 3.20.x
+3. Helm version >= 3.21.x
 
-4. Ensure that one of the supported database server (Oracle/DB2/MSSQL) is installed and the database is accessible from inside the cluster.
+4. Ensure that one of the supported database server (DB2 12.1 / Oracle 19c, 21c / MSSQL 2019, 2022, 2025) is installed and the database is accessible from inside the cluster.
 
 5. Ensure that the docker images for IBM Partner Engagement Manager Standard from Entitlement registry are loaded to an appropriate docker registry.
 
@@ -429,7 +429,7 @@ The following table lists the configurable parameters of the Ibm-pem-standard ch
 | Parameter                | Description             | Default        |
 | ------------------------ | ----------------------- | -------------- |
 | `image.name` | Provide the value in double quotes | `"cp.icr.io/cp/ibm-pem/pem"` |
-| `image.tag` | Specify the tag name | `"6.2.4.7_standard"` |
+| `image.tag` | Specify the tag name | `"6.2.4.8_standard"` |
 | `image.pullPolicy` |  | `null` |
 | `image.pullSecret` | Provide the pull secret name | `""` |
 | `arch` | Specify architecture (amd64, s390x) | `"amd64"` |
@@ -699,7 +699,7 @@ The following table lists the configurable parameters of the Ibm-pem-standard ch
 | `communitymanager.install` |  | `true` |
 | `communitymanager.image.repository` | Specify the repository | `"cp.icr.io/cp/ibm-pem/pem"` |
 | `communitymanager.image.pullPolicy` | Specify te image pull policy | `null` |
-| `communitymanager.image.tag` | Specify the tag name | `"6.2.4.7"` |
+| `communitymanager.image.tag` | Specify the tag name | `"6.2.4.8"` |
 | `communitymanager.image.pullSecret` | Provide the pull secret name | `null` |
 | `communitymanager.prod.enable` | If you are want to proceed for prod pcm installation then you have to mention it as true or else false | `true` |
 | `communitymanager.prod.setupfile.time_zone` | Specify the timezone EX:America/New_York (Country/city) | `null` |
